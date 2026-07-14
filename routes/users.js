@@ -1,4 +1,3 @@
-
 var express = require('express')
 var typeorm = require("typeorm");
 
@@ -28,10 +27,15 @@ router.post('/', async (req, res, next) => {
     const mongoConnection = typeorm.getConnection('mysql')
     const repo = mongoConnection.getRepository("Users")
 
+    // Explicit allow-list of assignable fields from untrusted input.
+    // Never accept privileged fields (role, isAdmin, permissions) from the request body.
     const user = {}
     user.name = req.body.name
     user.address = req.body.address
-    user.role = req.body.role
+    // Role is set server-side to a safe default. Elevation to privileged roles
+    // must be performed via a separate admin-only endpoint that verifies the
+    // authenticated caller's authorization.
+    user.role = 'user'
 
     const savedRecord = await repo.save(user)
     console.log("Post has been saved: ", savedRecord)
