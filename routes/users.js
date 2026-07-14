@@ -8,7 +8,28 @@ module.exports = router
 // Never include password hashes, tokens, email, or other sensitive attributes.
 const PUBLIC_USER_FIELDS = ["id", "name", "address", "role"]
 
-router.get('/', async (req, res, next) => {
+// Constrained set of roles that may be assigned via the API.
+const ASSIGNABLE_ROLES = ["user", "admin"]
+
+// Authentication middleware — verifies the request carries a valid
+// authenticated session/user. Adjust to whatever auth mechanism the
+// app actually uses (session, JWT, etc). Rejects unauthenticated calls.
+function requireAuth(req, res, next) {
+  if (!req.user || !req.user.id) {
+    return res.status(401).json({ error: "Authentication required" })
+  }
+  return next()
+}
+
+// Authorization middleware — requires the authenticated user to be an admin.
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({ error: "Forbidden" })
+  }
+  return next()
+}
+
+router.get('/', requireAuth, async (req, res, next) => {
 
   const mongoConnection = typeorm.getConnection('mysql')
   const repo = mongoConnection.getRepository("Users")
@@ -38,15 +59,24 @@ router.get('/', async (req, res, next) => {
 
 })
 
-router.post('/', async (req, res, next) => {
+router.post('/', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const mongoConnection = typeorm.getConnection('mysql')
     const repo = mongoConnection.getRepository("Users")
 
+    // Explicitly whitelist assignable fields — never bind req.body directly.
     const user = {}
-    user.name = req.body.name
-    user.address = req.body.address
-    user.role = req.body.role
+    user.name = typeof req.body.name === "string" ? req.body.name : null
+    user.address = typeof req.body.address === "string" ? req.body.address : null
+
+    // Role is server-controlled: only accept values from a constrained
+    // enum, and only when set by an authenticated admin (enforced above).
+    // Default to the least-privileged role.
+    if (req.body.role && ASSIGNABLE_ROLES.includes(req.body.role)) {
+      user.role = req.body.role
+    } else {
+      user.role = "user"
+    }
 
     const savedRecord = await repo.save(user)
     console.log("Post has been saved: ", savedRecord)
