@@ -39,10 +39,30 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('view engine', 'ejs');
 app.use(logger('dev'));
 app.use(methodOverride());
+
+// Load session secret(s) from environment. Support comma-separated list for rolling rotation.
+// Never hardcode session secrets. If not provided, generate a strong random secret at startup
+// (note: this will invalidate existing sessions on restart).
+var sessionSecret;
+if (process.env.SESSION_SECRET) {
+  var parts = process.env.SESSION_SECRET.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  sessionSecret = parts.length > 1 ? parts : parts[0];
+} else {
+  console.warn('Warning: SESSION_SECRET environment variable is not set. Generating an ephemeral random secret; existing sessions will not survive restarts.');
+  sessionSecret = crypto.randomBytes(64).toString('hex');
+}
+
 app.use(session({
-  secret: 'keyboard cat',
+  secret: sessionSecret,
   name: 'connect.sid',
-  cookie: { path: '/' }
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  }
 }))
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
