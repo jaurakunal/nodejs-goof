@@ -68,24 +68,45 @@ app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(fileUpload());
 
+// Shared authentication guard. Enforces that the request carries a valid
+// authenticated session before any protected handler runs. Backed by
+// routes.isLoggedIn for compatibility with the existing auth logic.
+function requireAuth(req, res, next) {
+  // Prefer the existing isLoggedIn guard when available so behaviour is
+  // consistent across the app; fall back to a strict session check.
+  if (typeof routes.isLoggedIn === 'function') {
+    return routes.isLoggedIn(req, res, function (err) {
+      if (err) return next(err);
+      if (!req.session || !req.session.user) {
+        return res.status(401).send('Authentication required');
+      }
+      return next();
+    });
+  }
+  if (!req.session || !req.session.user) {
+    return res.status(401).send('Authentication required');
+  }
+  return next();
+}
+
 // Routes
 app.use(routes.current_user);
 app.get('/', routes.index);
 app.get('/login', routes.login);
 app.post('/login', routes.loginHandler);
-app.get('/admin', routes.isLoggedIn, routes.admin);
-app.get('/account_details', routes.isLoggedIn, routes.get_account_details);
-app.post('/account_details', routes.isLoggedIn, routes.save_account_details);
+app.get('/admin', requireAuth, routes.admin);
+app.get('/account_details', requireAuth, routes.get_account_details);
+app.post('/account_details', requireAuth, routes.save_account_details);
 app.get('/logout', routes.logout);
-app.post('/create', routes.isLoggedIn, routes.create);
-app.post('/destroy/:id', routes.isLoggedIn, routes.destroy);
-app.get('/edit/:id', routes.isLoggedIn, routes.edit);
-app.post('/update/:id', routes.isLoggedIn, routes.update);
-app.post('/import', routes.isLoggedIn, routes.import);
+app.post('/create', requireAuth, routes.create);
+app.post('/destroy/:id', requireAuth, routes.destroy);
+app.get('/edit/:id', requireAuth, routes.edit);
+app.post('/update/:id', requireAuth, routes.update);
+app.post('/import', requireAuth, routes.import);
 app.get('/about_new', routes.about_new);
 app.get('/chat', routes.chat.get);
-app.put('/chat', routes.isLoggedIn, routes.chat.add);
-app.delete('/chat', routes.isLoggedIn, routes.chat.delete);
+app.put('/chat', requireAuth, routes.chat.add);
+app.delete('/chat', requireAuth, routes.chat.delete);
 app.use('/users', routesUsers)
 
 // Static
