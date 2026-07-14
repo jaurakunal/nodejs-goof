@@ -39,10 +39,32 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('view engine', 'ejs');
 app.use(logger('dev'));
 app.use(methodOverride());
+
+// Load session secret from environment. Fall back to a per-process
+// high-entropy random secret so we never ship a known/default value.
+// Note: falling back means existing sessions are invalidated on restart,
+// which is preferable to using a guessable secret.
+var sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret || sessionSecret.length < 32) {
+  if (process.env.NODE_ENV === 'production') {
+    console.error('FATAL: SESSION_SECRET environment variable must be set to a strong random value in production.');
+    process.exit(1);
+  }
+  sessionSecret = crypto.randomBytes(64).toString('hex');
+  console.warn('SESSION_SECRET not set; generated an ephemeral random secret for this process.');
+}
+
 app.use(session({
-  secret: 'keyboard cat',
+  secret: sessionSecret,
   name: 'connect.sid',
-  cookie: { path: '/' }
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  }
 }))
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
