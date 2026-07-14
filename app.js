@@ -39,10 +39,22 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('view engine', 'ejs');
 app.use(logger('dev'));
 app.use(methodOverride());
+
+// Trust the first proxy hop so that secure cookies work correctly behind
+// a TLS-terminating reverse proxy in production.
+if (app.get('env') === 'production') {
+  app.set('trust proxy', 1);
+}
+
 app.use(session({
   secret: 'keyboard cat',
   name: 'connect.sid',
-  cookie: { path: '/' }
+  cookie: {
+    path: '/',
+    httpOnly: true,
+    secure: app.get('env') === 'production',
+    sameSite: 'lax'
+  }
 }))
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
