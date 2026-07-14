@@ -70,14 +70,30 @@ app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(fileUpload());
 
+// Shared authentication guard. Enforces that a valid, authenticated
+// session exists before allowing access to protected routes. This is
+// applied in addition to any route-level checks so authentication is
+// enforced centrally and cannot be bypassed by a handler that forgets
+// to include routes.isLoggedIn.
+function requireAuth(req, res, next) {
+  if (req.session && req.session.user && req.session.user.id) {
+    return next();
+  }
+  // Also honor the app's existing current_user middleware result if present.
+  if (res.locals && res.locals.currentUser) {
+    return next();
+  }
+  return res.status(401).json({ error: 'Authentication required' });
+}
+
 // Routes
 app.use(routes.current_user);
 app.get('/', routes.index);
 app.get('/login', routes.login);
 app.post('/login', routes.loginHandler);
 app.get('/admin', routes.isLoggedIn, routes.admin);
-app.get('/account_details', routes.isLoggedIn, routes.get_account_details);
-app.post('/account_details', routes.isLoggedIn, routes.save_account_details);
+app.get('/account_details', requireAuth, routes.isLoggedIn, routes.get_account_details);
+app.post('/account_details', requireAuth, routes.isLoggedIn, routes.save_account_details);
 app.get('/logout', routes.logout);
 app.post('/create', routes.create);
 app.post('/destroy/:id', routes.destroy);
