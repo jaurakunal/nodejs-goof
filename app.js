@@ -40,6 +40,12 @@ app.set('view engine', 'ejs');
 app.use(logger('dev'));
 app.use(methodOverride());
 
+// Trust the first proxy in production so that req.secure and secure cookies
+// work correctly when running behind a TLS-terminating reverse proxy/ingress.
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 // Load session secret(s) from environment. Support comma-separated list for rolling rotation.
 // Never hardcode session secrets. If not provided, generate a strong random secret at startup
 // (note: this will invalidate existing sessions on restart).
@@ -57,11 +63,13 @@ app.use(session({
   name: 'connect.sid',
   resave: false,
   saveUninitialized: false,
+  rolling: true,
   cookie: {
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production'
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 1000 * 60 * 60 * 2 // 2 hours
   }
 }))
 app.use(bodyParser.json());
